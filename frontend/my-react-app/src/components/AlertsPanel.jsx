@@ -1,358 +1,279 @@
 import React, { useState } from 'react';
-import { 
-  Bell, 
-  Plus, 
-  Settings, 
-  Trash2, 
-  CheckCircle,
-  AlertTriangle,
-  Clock,
-  Target,
-  Zap
-} from 'lucide-react';
+import { Bell, Plus, Edit, Trash2, Check, CheckCircle, XCircle, List } from 'lucide-react';
+import { Card, CardHeader, CardContent, Button, Modal, Input, Select, Textarea, Checkbox, Badge, TabNavigation, Tooltip, LoadingSpinner } from './UIComponents';
+import { useAlerts } from '../hooks/useAlerts';
 
-const AlertsPanel = ({ alertsData, gasData, loading = false }) => {
-  const [showCreateAlert, setShowCreateAlert] = useState(false);
-  const [newAlert, setNewAlert] = useState({
-    type: 'price_threshold',
-    condition: 'below',
-    value: '',
-    gasType: 'fast'
+const AlertsPanel = () => {
+  const { alertsData, loading, createAlert, deleteAlert, toggleAlert } = useAlerts();
+  const [showModal, setShowModal] = useState(false);
+  const [activeTab, setActiveTab] = useState('active');
+  const [newAlert, setNewAlert] = useState({ 
+    type: 'price_above', 
+    value: '', 
+    chain: 'Ethereum',
+    name: '',
+    description: '',
+    conditions: []
   });
 
-  // Format alerts data
-  const alerts = alertsData?.alerts || [
-    {
-      id: 1,
-      type: 'price_threshold',
-      condition: 'below',
-      value: 0.2,
-      gasType: 'fast',
-      active: true,
-      created_at: new Date().toISOString(),
-      triggered: false
-    },
-    {
-      id: 2,
-      type: 'price_threshold', 
-      condition: 'above',
-      value: 0.3,
-      gasType: 'fast',
-      active: true,
-      created_at: new Date().toISOString(),
-      triggered: false
-    }
+  const handleCreateAlert = async () => {
+    if (!newAlert.value || !newAlert.name) return;
+    await createAlert({ 
+      ...newAlert, 
+      value: parseFloat(newAlert.value), 
+      active: true 
+    });
+    setNewAlert({ type: 'price_above', value: '', chain: 'Ethereum', name: '', description: '', conditions: [] });
+    setShowModal(false);
+  };
+
+  const tabs = [
+    { id: 'active', label: 'Active Alerts', icon: Bell, count: alertsData.filter(a => a.active).length },
+    { id: 'triggered', label: 'Recently Triggered', icon: CheckCircle, count: alertsData.filter(a => a.triggered).length },
+    { id: 'inactive', label: 'Inactive', icon: XCircle, count: alertsData.filter(a => !a.active).length },
+    { id: 'all', label: 'All Alerts', icon: List, count: alertsData.length }
   ];
 
-  const handleCreateAlert = () => {
-    if (!newAlert.value) return;
-    
-    // Here you would normally call an API to create the alert
-    console.log('Creating alert:', newAlert);
-    setShowCreateAlert(false);
-    setNewAlert({
-      type: 'price_threshold',
-      condition: 'below', 
-      value: '',
-      gasType: 'fast'
-    });
-  };
-
-  const handleDeleteAlert = (alertId) => {
-    console.log('Deleting alert:', alertId);
-    // API call to delete alert
-  };
-
-  const handleToggleAlert = (alertId) => {
-    console.log('Toggling alert:', alertId);
-    // API call to toggle alert active status
-  };
-
-  const checkAlertStatus = (alert) => {
-    if (!gasData) return { triggered: false, current: null };
-    
-    const currentPrice = gasData[alert.gasType || 'fast'];
-    const threshold = alert.value;
-    
-    let triggered = false;
-    if (alert.condition === 'below' && currentPrice < threshold) triggered = true;
-    if (alert.condition === 'above' && currentPrice > threshold) triggered = true;
-    
-    return { triggered, current: currentPrice };
-  };
-
-  const getAlertTypeIcon = (type) => {
-    switch (type) {
-      case 'price_threshold': return Target;
-      case 'time_based': return Clock;
-      case 'network_congestion': return Zap;
-      default: return Bell;
+  const filteredAlerts = alertsData.filter(alert => {
+    switch (activeTab) {
+      case 'active': return alert.active;
+      case 'triggered': return alert.triggered;
+      case 'inactive': return !alert.active;
+      default: return true;
     }
-  };
+  });
 
-  const getConditionText = (condition) => {
-    return condition === 'below' ? 'en dessous de' : 'au dessus de';
-  };
+  const alertTypeOptions = [
+    { value: 'price_above', label: 'Price Above Threshold' },
+    { value: 'price_below', label: 'Price Below Threshold' },
+    { value: 'price_change', label: 'Price Change Percentage' },
+    { value: 'congestion', label: 'Network Congestion' },
+    { value: 'volume_spike', label: 'Volume Spike' },
+    { value: 'mev_activity', label: 'MEV Activity Alert' }
+  ];
 
-  const getGasTypeText = (gasType) => {
-    switch (gasType) {
-      case 'safe': return 'Économique';
-      case 'standard': return 'Standard';  
-      case 'fast': return 'Rapide';
-      default: return 'Rapide';
-    }
-  };
+  const chainOptions = [
+    { value: 'Ethereum', label: 'Ethereum' },
+    { value: 'Polygon', label: 'Polygon' },
+    { value: 'BSC', label: 'BSC' },
+    { value: 'Arbitrum', label: 'Arbitrum' },
+    { value: 'Optimism', label: 'Optimism' },
+    { value: 'Avalanche', label: 'Avalanche' }
+  ];
 
-  const formatGwei = (value) => {
-    if (value < 1) return `${(value * 1000).toFixed(0)} mGwei`;
-    return `${value.toFixed(3)} gwei`;
-  };
+  const conditionOptions = [
+    { id: 'weekdays_only', label: 'Weekdays Only' },
+    { id: 'business_hours', label: 'Business Hours' },
+    { id: 'exclude_weekends', label: 'Exclude Weekends' },
+    { id: 'high_priority', label: 'High Priority' },
+    { id: 'any_time', label: 'Any Time' },
+    { id: 'market_hours', label: 'Market Hours' }
+  ];
 
-  if (loading) {
-    return (
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2 bg-yellow-100 rounded-lg">
-            <Bell className="w-5 h-5 text-yellow-600" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-gray-900">Alertes Gas</h3>
-            <p className="text-sm text-gray-500">Notifications automatiques sur les prix</p>
-          </div>
-        </div>
-        
-        <div className="flex items-center justify-center h-32">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-600"></div>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-yellow-100 rounded-lg">
-            <Bell className="w-5 h-5 text-yellow-600" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-gray-900">Alertes Gas</h3>
-            <p className="text-sm text-gray-500">
-              {alerts.length} alerte{alerts.length !== 1 ? 's' : ''} configurée{alerts.length !== 1 ? 's' : ''}
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={() => setShowCreateAlert(true)}
-          className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Nouvelle</span>
-        </button>
-      </div>
-
-      {/* Current gas prices for reference */}
-      {gasData && (
-        <div className="mb-6 p-4 bg-gradient-to-r from-gray-50 to-blue-50 rounded-lg border border-gray-200">
-          <div className="flex items-center gap-2 mb-3">
-            <Zap className="w-4 h-4 text-gray-600" />
-            <span className="font-medium text-gray-900">Prix actuels:</span>
-          </div>
-          <div className="grid grid-cols-3 gap-4 text-sm">
-            <div className="text-center">
-              <div className="font-medium text-green-700">Économique</div>
-              <div className="text-green-600">{formatGwei(gasData.safe)}</div>
-            </div>
-            <div className="text-center">
-              <div className="font-medium text-blue-700">Standard</div>
-              <div className="text-blue-600">{formatGwei(gasData.standard)}</div>
-            </div>
-            <div className="text-center">
-              <div className="font-medium text-orange-700">Rapide</div>
-              <div className="text-orange-600">{formatGwei(gasData.fast)}</div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Create alert form */}
-      {showCreateAlert && (
-        <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-          <h4 className="font-medium text-gray-900 mb-3">Créer une nouvelle alerte</h4>
-          
-          <div className="grid grid-cols-2 gap-4 mb-4">
+    <>
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Type de gaz
-              </label>
-              <select
-                value={newAlert.gasType}
-                onChange={(e) => setNewAlert({...newAlert, gasType: e.target.value})}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="safe">Économique</option>
-                <option value="standard">Standard</option>
-                <option value="fast">Rapide</option>
-              </select>
+              <h3 className="text-lg font-semibold flex items-center gap-2">
+                <Bell size={20} />
+                Alert Management System
+              </h3>
+              <p className="text-sm text-gray-500 mt-1">Advanced notification and monitoring</p>
             </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Condition
-              </label>
-              <select
-                value={newAlert.condition}
-                onChange={(e) => setNewAlert({...newAlert, condition: e.target.value})}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="below">En dessous de</option>
-                <option value="above">Au dessus de</option>
-              </select>
-            </div>
+            <Button onClick={() => setShowModal(true)} icon={Plus}>
+              Create Advanced Alert
+            </Button>
           </div>
-
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Prix seuil (gwei)
-            </label>
-            <input
-              type="number"
-              step="0.001"
-              value={newAlert.value}
-              onChange={(e) => setNewAlert({...newAlert, value: e.target.value})}
-              placeholder="0.200"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+          <div className="mt-4">
+            <TabNavigation 
+              tabs={tabs}
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
             />
           </div>
-
-          <div className="flex gap-2">
-            <button
-              onClick={handleCreateAlert}
-              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-            >
-              Créer l'alerte
-            </button>
-            <button
-              onClick={() => setShowCreateAlert(false)}
-              className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors"
-            >
-              Annuler
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Alerts list */}
-      <div className="space-y-3">
-        {alerts.map((alert) => {
-          const status = checkAlertStatus(alert);
-          const IconComponent = getAlertTypeIcon(alert.type);
-          
-          return (
-            <div 
-              key={alert.id}
-              className={`border rounded-lg p-4 transition-all ${
-                status.triggered 
-                  ? 'border-yellow-300 bg-yellow-50' 
-                  : 'border-gray-200 hover:border-gray-300'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${
-                    status.triggered 
-                      ? 'bg-yellow-200' 
-                      : alert.active 
-                        ? 'bg-green-100' 
-                        : 'bg-gray-100'
-                  }`}>
-                    {status.triggered ? (
-                      <AlertTriangle className="w-4 h-4 text-yellow-600" />
-                    ) : (
-                      <IconComponent className={`w-4 h-4 ${
-                        alert.active ? 'text-green-600' : 'text-gray-400'
-                      }`} />
-                    )}
-                  </div>
-                  
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-gray-900">
-                        {getGasTypeText(alert.gasType)} {getConditionText(alert.condition)} {formatGwei(alert.value)}
-                      </span>
+        </CardHeader>
+        <CardContent>
+          {filteredAlerts.length === 0 ? (
+            <div className="text-center py-12">
+              <Bell size={48} className="mx-auto text-gray-300 mb-4" />
+              <p className="text-gray-500 mb-2">No alerts in this category</p>
+              <p className="text-sm text-gray-400 mb-4">Create your first alert to get started</p>
+              <Button onClick={() => setShowModal(true)} icon={Plus}>
+                Create Alert
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredAlerts.map(alert => (
+                <div key={alert.id} className={`border-2 rounded-xl p-6 transition-all ${
+                  alert.active ? 'border-blue-200 bg-blue-50' : 
+                  alert.triggered ? 'border-green-200 bg-green-50' : 
+                  'border-gray-200 bg-gray-50'
+                }`}>
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-2">
+                        <button
+                          onClick={() => toggleAlert(alert.id)}
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                            alert.active ? 'bg-blue-500 border-blue-500' : 'border-gray-300 hover:border-gray-400'
+                          }`}
+                        >
+                          {alert.active && <Check size={12} className="text-white" />}
+                        </button>
+                        <h4 className="font-semibold text-gray-900">{alert.name}</h4>
+                        <div className="flex gap-2">
+                          {alert.triggered && <Badge variant="success" size="sm">Triggered</Badge>}
+                          <Badge variant="info" size="sm">{alert.chain}</Badge>
+                          <Badge variant="purple" size="sm">{alert.type.replace('_', ' ')}</Badge>
+                        </div>
+                      </div>
                       
-                      {status.triggered && (
-                        <span className="px-2 py-1 bg-yellow-200 text-yellow-800 text-xs rounded-full font-medium">
-                          DÉCLENCHÉE
-                        </span>
-                      )}
+                      <p className="text-sm text-gray-600 mb-3">{alert.description}</p>
                       
-                      {!alert.active && (
-                        <span className="px-2 py-1 bg-gray-200 text-gray-600 text-xs rounded-full">
-                          Désactivée
-                        </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                        <div>
+                          <p className="text-gray-500">Trigger Value</p>
+                          <p className="font-semibold">{alert.value} {alert.type.includes('price') ? 'gwei' : '%'}</p>
+                        </div>
+                        <div>
+                          <p className="text-gray-500">Trigger Count</p>
+                          <p className="font-semibold">{alert.triggerCount} times</p>
+                        </div>
+                        <div>
+                          <p className="text-gray-500">Last Triggered</p>
+                          <p className="font-semibold">
+                            {alert.lastTriggered ? new Date(alert.lastTriggered).toLocaleDateString() : 'Never'}
+                          </p>
+                        </div>
+                      </div>
+                      
+                      {alert.conditions && alert.conditions.length > 0 && (
+                        <div className="mt-3">
+                          <p className="text-xs text-gray-500 mb-1">Conditions:</p>
+                          <div className="flex flex-wrap gap-1">
+                            {alert.conditions.map((condition, index) => (
+                              <span key={index} className="px-2 py-1 bg-gray-200 text-gray-700 rounded text-xs">
+                                {condition.replace('_', ' ')}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
                       )}
                     </div>
                     
-                    <div className="text-sm text-gray-500 mt-1">
-                      {status.current && (
-                        <span>Prix actuel: {formatGwei(status.current)} • </span>
-                      )}
-                      Créée le {new Date(alert.created_at).toLocaleDateString('fr-FR')}
+                    <div className="flex items-center gap-2 ml-4">
+                      <Tooltip content="Edit Alert">
+                        <button className="p-2 text-gray-400 hover:text-blue-600 transition-colors">
+                          <Edit size={16} />
+                        </button>
+                      </Tooltip>
+                      <Tooltip content="Delete Alert">
+                        <button
+                          onClick={() => deleteAlert(alert.id)}
+                          className="p-2 text-gray-400 hover:text-red-600 transition-colors"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </Tooltip>
                     </div>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleToggleAlert(alert.id)}
-                    className={`p-2 rounded-lg transition-colors ${
-                      alert.active 
-                        ? 'bg-green-100 text-green-600 hover:bg-green-200' 
-                        : 'bg-gray-100 text-gray-400 hover:bg-gray-200'
-                    }`}
-                    title={alert.active ? 'Désactiver l\'alerte' : 'Activer l\'alerte'}
-                  >
-                    <CheckCircle className="w-4 h-4" />
-                  </button>
-                  
-                  <button
-                    onClick={() => handleDeleteAlert(alert.id)}
-                    className="p-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors"
-                    title="Supprimer l'alerte"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+              ))}
             </div>
-          );
-        })}
+          )}
+        </CardContent>
+      </Card>
 
-        {alerts.length === 0 && (
-          <div className="text-center py-8 text-gray-500">
-            <Bell className="w-12 h-12 mx-auto mb-4 opacity-50" />
-            <p className="text-lg mb-2">Aucune alerte configurée</p>
-            <p className="text-sm">Créez votre première alerte pour être notifié des changements de prix</p>
+      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Create Advanced Alert" size="lg">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Input
+              label="Alert Name"
+              value={newAlert.name}
+              onChange={(e) => setNewAlert({ ...newAlert, name: e.target.value })}
+              placeholder="My Gas Alert"
+              required
+            />
+            
+            <Select
+              label="Alert Type"
+              value={newAlert.type}
+              onChange={(e) => setNewAlert({ ...newAlert, type: e.target.value })}
+              options={alertTypeOptions}
+              required
+            />
           </div>
-        )}
-      </div>
-
-      {/* Footer */}
-      <div className="mt-6 pt-4 border-t border-gray-100">
-        <div className="flex items-center justify-between text-xs text-gray-500">
-          <div className="flex items-center gap-1">
-            <Settings className="w-3 h-3" />
-            <span>Alertes vérifiées toutes les 30 secondes</span>
+          
+          <Textarea
+            label="Description"
+            value={newAlert.description}
+            onChange={(e) => setNewAlert({ ...newAlert, description: e.target.value })}
+            placeholder="Describe when this alert should trigger..."
+            rows={3}
+          />
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Input
+              label={newAlert.type.includes('price') ? 'Price Threshold' : 'Trigger Value'}
+              type="number"
+              value={newAlert.value}
+              onChange={(e) => setNewAlert({ ...newAlert, value: e.target.value })}
+              placeholder={newAlert.type.includes('price') ? '25.00' : '15'}
+              required
+            />
+            
+            <Select
+              label="Blockchain"
+              value={newAlert.chain}
+              onChange={(e) => setNewAlert({ ...newAlert, chain: e.target.value })}
+              options={chainOptions}
+              required
+            />
           </div>
-          <span>
-            {alerts.filter(a => a.active).length} active{alerts.filter(a => a.active).length !== 1 ? 's' : ''} sur {alerts.length}
-          </span>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-3">Alert Conditions</label>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              {conditionOptions.map(condition => (
+                <Checkbox
+                  key={condition.id}
+                  label={condition.label}
+                  checked={newAlert.conditions.includes(condition.id)}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setNewAlert({
+                        ...newAlert,
+                        conditions: [...newAlert.conditions, condition.id]
+                      });
+                    } else {
+                      setNewAlert({
+                        ...newAlert,
+                        conditions: newAlert.conditions.filter(c => c !== condition.id)
+                      });
+                    }
+                  }}
+                  className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50"
+                />
+              ))}
+            </div>
+          </div>
+          
+          <div className="flex gap-3 pt-6 border-t border-gray-200">
+            <Button onClick={handleCreateAlert} className="flex-1" icon={Plus}>
+              Create Alert
+            </Button>
+            <Button onClick={() => setShowModal(false)} variant="secondary">
+              Cancel
+            </Button>
+          </div>
         </div>
-      </div>
-    </div>
+      </Modal>
+    </>
   );
 };
 

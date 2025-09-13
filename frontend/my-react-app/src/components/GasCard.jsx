@@ -1,186 +1,171 @@
 import React from 'react';
-import { Zap, Clock, TrendingUp, TrendingDown } from 'lucide-react';
 
-// Utility functions for formatting
-const formatCurrency = (amount, currency = 'USD') => {
-  if (amount === null || amount === undefined || isNaN(amount)) {
-    return '$0.00';
-  }
-  const numAmount = Number(amount);
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(numAmount);
-};
-
-const formatGasPrice = (gasPrice) => {
-  if (gasPrice === null || gasPrice === undefined || isNaN(gasPrice)) {
-    return '0 gwei';
-  }
-  const numGas = Number(gasPrice);
-  if (numGas < 1) {
-    return `${(numGas * 1000).toFixed(0)} mGwei`;
-  }
-  return `${numGas.toFixed(1)} gwei`;
-};
-
-const formatTime = (seconds) => {
-  if (!seconds || isNaN(seconds)) return '~0s';
-  const numSeconds = Number(seconds);
-  if (numSeconds < 60) return `~${Math.round(numSeconds)}s`;
-  const minutes = Math.round(numSeconds / 60);
-  return `~${minutes}m`;
-};
-
-const GasCard = ({ 
-  type = 'standard', 
-  gasPrice = 0, 
-  usdCost = 0, 
-  timeEstimate = 60, 
-  trend = 'stable',
-  className = '' 
-}) => {
-  // Define card configurations
-  const cardConfigs = {
+const GasCard = ({ type, gasPrice, loading, error }) => {
+  // Configuration for different gas tiers
+  const config = {
     safe: {
       title: 'Économique',
-      subtitle: 'Safe',
+      subtitle: 'Moins cher, plus lent',
       color: 'from-green-500 to-emerald-600',
-      borderColor: 'border-green-200',
       bgColor: 'bg-green-50',
-      textColor: 'text-green-800',
-      icon: Clock,
-      description: 'Moins cher, plus lent'
+      textColor: 'text-green-700',
+      icon: '🐢',
+      timeEstimate: '3-5 min'
     },
     standard: {
       title: 'Standard',
-      subtitle: 'Standard',
-      color: 'from-blue-500 to-indigo-600',
-      borderColor: 'border-blue-200',
+      subtitle: 'Équilibré',
+      color: 'from-blue-500 to-blue-600',
       bgColor: 'bg-blue-50',
-      textColor: 'text-blue-800',
-      icon: Zap,
-      description: 'Équilibré'
+      textColor: 'text-blue-700',
+      icon: '⚡',
+      timeEstimate: '1-2 min'
     },
     fast: {
       title: 'Rapide',
-      subtitle: 'Fast',
+      subtitle: 'Plus cher, plus rapide',
       color: 'from-orange-500 to-red-600',
-      borderColor: 'border-orange-200',
       bgColor: 'bg-orange-50',
-      textColor: 'text-orange-800',
-      icon: Zap,
-      description: 'Plus cher, plus rapide'
+      textColor: 'text-orange-700',
+      icon: '🚀',
+      timeEstimate: '30-60 sec'
     }
   };
 
-  const config = cardConfigs[type] || cardConfigs.standard;
-  const IconComponent = config.icon;
+  const cardConfig = config[type] || config.standard;
 
-  // Calculate transaction cost (assuming standard transaction of 21,000 gas)
-  const calculateTransactionCost = (gasPriceGwei) => {
-    const gasLimit = 21000; // Standard ETH transfer
-    const costInEth = (gasPriceGwei * gasLimit) / 1e9;
-    const ethPriceUsd = 2500; // Approximate ETH price
-    return costInEth * ethPriceUsd;
+  // Format gas price
+  const formatGasPrice = (price) => {
+    if (!price || price === 0) return '0.000';
+    return price.toFixed(3);
   };
 
-  const transactionCost = usdCost || calculateTransactionCost(gasPrice);
-
-  // Determine trend icon and color
-  const getTrendIcon = () => {
-    if (trend === 'increasing') return <TrendingUp className="w-4 h-4 text-red-500" />;
-    if (trend === 'decreasing') return <TrendingDown className="w-4 h-4 text-green-500" />;
-    return null;
+  // Calculate transaction cost (21,000 gas limit × gas price × ETH price)
+  const calculateCost = (gasPriceGwei) => {
+    if (!gasPriceGwei) return 0;
+    const gasPriceEth = gasPriceGwei * 0.000000001;
+    const costEth = gasPriceEth * 21000;
+    const costUsd = costEth * 2500; // Assume $2500 ETH
+    return costUsd;
   };
 
-  return (
-    <div className={`
-      relative overflow-hidden rounded-xl border-2 ${config.borderColor} 
-      bg-white shadow-lg hover:shadow-xl transition-all duration-300 
-      transform hover:-translate-y-1 ${className}
-    `}>
-      {/* Gradient header */}
-      <div className={`h-2 bg-gradient-to-r ${config.color}`}></div>
-      
-      {/* Card content */}
-      <div className="p-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-lg ${config.bgColor}`}>
-              <IconComponent className={`w-5 h-5 ${config.textColor}`} />
-            </div>
-            <div>
-              <h3 className="font-bold text-gray-900 text-lg">{config.title}</h3>
-              <p className="text-sm text-gray-500">{config.description}</p>
-            </div>
+  const transactionCost = calculateCost(gasPrice);
+
+  if (loading) {
+    return (
+      <div className="group relative">
+        <div className="bg-white/90 backdrop-blur-md rounded-2xl shadow-lg border border-white/30 p-6 animate-pulse">
+          <div className="flex items-center justify-between mb-4">
+            <div className="h-6 bg-gray-200 rounded w-24"></div>
+            <div className="h-8 w-8 bg-gray-200 rounded-full"></div>
           </div>
-          {getTrendIcon()}
-        </div>
-
-        {/* Gas price display */}
-        <div className="mb-4">
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-bold text-gray-900">
-              {formatGasPrice(gasPrice)}
-            </span>
-            {gasPrice < 1 && gasPrice > 0 && (
-              <span className="text-sm text-gray-500">
-                ({gasPrice.toFixed(3)} gwei)
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Transaction details */}
-        <div className="space-y-3">
-          {/* Cost */}
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">Coût de transaction:</span>
-            <span className="font-semibold text-gray-900">
-              {formatCurrency(transactionCost)}
-            </span>
-          </div>
-
-          {/* Time estimate */}
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-600">Temps estimé:</span>
-            <span className="font-semibold text-gray-900">
-              {formatTime(timeEstimate)}
-            </span>
-          </div>
-
-          {/* Gas price in gwei for small values */}
-          {gasPrice < 1 && gasPrice > 0 && (
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-gray-600">Prix exact:</span>
-              <span className="font-mono text-sm text-gray-700">
-                {gasPrice.toFixed(6)} gwei
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Status indicator */}
-        <div className="mt-4 pt-4 border-t border-gray-100">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-gray-500">Status réseau</span>
-            <div className="flex items-center gap-2">
-              <div className={`w-2 h-2 rounded-full ${
-                type === 'safe' ? 'bg-green-400' : 
-                type === 'standard' ? 'bg-blue-400' : 'bg-orange-400'
-              }`}></div>
-              <span className="text-xs text-gray-600 capitalize">{config.subtitle}</span>
-            </div>
+          <div className="space-y-3">
+            <div className="h-8 bg-gray-200 rounded w-32"></div>
+            <div className="h-4 bg-gray-200 rounded w-20"></div>
+            <div className="h-4 bg-gray-200 rounded w-16"></div>
           </div>
         </div>
       </div>
+    );
+  }
 
-      {/* Hover effect overlay */}
-      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-0 hover:opacity-20 transition-opacity duration-300 transform -skew-x-12"></div>
+  if (error) {
+    return (
+      <div className="group relative">
+        <div className="bg-white/90 backdrop-blur-md rounded-2xl shadow-lg border border-red-200 p-6">
+          <div className="text-center">
+            <div className="text-red-500 text-2xl mb-2">⚠️</div>
+            <div className="text-red-600 font-medium">Erreur</div>
+            <div className="text-red-500 text-sm">Impossible de charger les données</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="group relative transform hover:scale-105 transition-all duration-300">
+      {/* Gradient header */}
+      <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${cardConfig.color} rounded-t-2xl`}></div>
+      
+      {/* Main card */}
+      <div className="bg-white/90 backdrop-blur-md rounded-2xl shadow-lg border border-white/30 overflow-hidden hover:shadow-2xl transition-all duration-300">
+        {/* Header */}
+        <div className={`${cardConfig.bgColor} px-6 py-4`}>
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className={`font-bold text-lg ${cardConfig.textColor}`}>
+                {cardConfig.title}
+              </h3>
+              <p className="text-gray-600 text-sm">{cardConfig.subtitle}</p>
+            </div>
+            <div className="text-2xl">{cardConfig.icon}</div>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 space-y-4">
+          {/* Gas Price */}
+          <div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-3xl font-bold text-gray-900">
+                {formatGasPrice(gasPrice)}
+              </span>
+              <span className="text-gray-600 text-sm">gwei</span>
+            </div>
+            {gasPrice && gasPrice < 1 && (
+              <div className="text-xs text-gray-500 mt-1">
+                ({Math.round(gasPrice * 1000)} mGwei)
+              </div>
+            )}
+          </div>
+
+          {/* Transaction Cost */}
+          <div className="space-y-2">
+            <div className="flex justify-between items-center">
+              <span className="text-gray-600 text-sm">Coût transaction:</span>
+              <span className="font-semibold text-gray-900">
+                ${transactionCost.toFixed(2)}
+              </span>
+            </div>
+            
+            <div className="flex justify-between items-center">
+              <span className="text-gray-600 text-sm">Temps estimé:</span>
+              <span className="font-semibold text-gray-900">
+                {cardConfig.timeEstimate}
+              </span>
+            </div>
+          </div>
+
+          {/* Gas Level Indicator */}
+          <div className="pt-2 border-t border-gray-100">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-gray-500">Niveau réseau:</span>
+              <div className="flex items-center gap-1">
+                {gasPrice && gasPrice < 0.15 ? (
+                  <>
+                    <div className="w-2 h-2 bg-green-400 rounded-full"></div>
+                    <span className="text-xs text-green-600">Faible</span>
+                  </>
+                ) : gasPrice && gasPrice < 0.25 ? (
+                  <>
+                    <div className="w-2 h-2 bg-yellow-400 rounded-full"></div>
+                    <span className="text-xs text-yellow-600">Moyen</span>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-2 h-2 bg-red-400 rounded-full"></div>
+                    <span className="text-xs text-red-600">Élevé</span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Hover overlay effect */}
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 pointer-events-none"></div>
+      </div>
     </div>
   );
 };
